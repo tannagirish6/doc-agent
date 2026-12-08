@@ -1,0 +1,13 @@
+{
+  "name": "approuter",
+  "private": true,
+  "engines": {
+    "node": "^22 || ^24"
+  },
+  "dependencies": {
+    "@sap/approuter": "^23.0.0"
+  },
+  "scripts": {
+    "start": "node node_modules/@sap/approuter/approuter.js"
+  }
+}

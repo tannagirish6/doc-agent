@@ -1,0 +1,67 @@
+{
+  "name": "policy-agent",
+  "version": "1.0.0",
+  "description": "Policy document agent: CAP (Node.js) + SAPUI5 + PostgreSQL/pgvector embeddings + MCP",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": "^22.12 || ^24"
+  },
+  "dependencies": {
+    "@cap-js/postgres": "^3",
+    "@gavdi/cap-mcp": "^1.9.1",
+    "@sap/cds": "^10",
+    "@sap/xssec": "^4",
+    "mammoth": "^1.13.1",
+    "pdf-parse": "^2.4.5"
+  },
+  "devDependencies": {
+    "@cap-js/sqlite": "^3",
+    "@sap/cds-dk": "^10"
+  },
+  "scripts": {
+    "start": "cds-serve",
+    "watch": "cds watch",
+    "build:mta": "mbt build -t mta_archives",
+    "deploy:cf": "cf deploy mta_archives/policy-agent_1.0.0.mtar"
+  },
+  "cds": {
+    "requires": {
+      "auth": {
+        "[development]": {
+          "kind": "mocked",
+          "users": {
+            "admin": {
+              "password": "admin",
+              "roles": [
+                "PolicyAdmin",
+                "PolicyReader"
+              ]
+            },
+            "reader": {
+              "password": "reader",
+              "roles": [
+                "PolicyReader"
+              ]
+            },
+            "*": false
+          }
+        },
+        "[production]": {
+          "kind": "xsuaa"
+        }
+      },
+      "embedding-api": {
+        "vcap": {
+          "name": "policy-embedding-api"
+        }
+      }
+    },
+    "mcp": {
+      "name": "policy-agent-mcp",
+      "auth": "inherit",
+      "wrap_entities_to_actions": false,
+      "instructions": "Tools for the company policy documents. Use ask_policy_agent for questions (answers are quoted from the documents, with sources), search_policies for raw passages, list_policies to see which documents exist and summarize_policy for an overview of one document."
+    }
+  }
+}

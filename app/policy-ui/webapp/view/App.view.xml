@@ -1,0 +1,221 @@
+<mvc:View
+  controllerName="policy.ui.controller.App"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns:core="sap.ui.core"
+  xmlns="sap.m"
+  displayBlock="true"
+  height="100%">
+  <App id="app">
+    <Page id="page" enableScrolling="false" class="policyPage">
+      <customHeader>
+        <Toolbar class="policyHeader">
+          <core:Icon src="sap-icon://course-book" size="1.25rem" class="sapUiSmallMarginBegin"/>
+          <Title text="{i18n>appTitle}" level="H1"/>
+          <ToolbarSpacer/>
+          <Button id="statusButton"
+            icon="sap-icon://database"
+            text="{view>/status/engineShort}"
+            type="{= ${view>/status/ok} ? 'Transparent' : 'Attention' }"
+            tooltip="{i18n>statusTooltip}"
+            press=".onShowStatus"/>
+          <ObjectStatus
+            text="{= ${view>/user/isAdmin} ? ${i18n>roleAdmin} : ${i18n>roleReader} }"
+            icon="sap-icon://person-placeholder"
+            state="Information"
+            inverted="true"
+            tooltip="{view>/user/id}"
+            class="sapUiSmallMarginEnd"/>
+        </Toolbar>
+      </customHeader>
+
+      <IconTabBar id="tabs"
+        selectedKey="{view>/tab}"
+        headerMode="Inline"
+        expandable="false"
+        stretchContentHeight="true"
+        applyContentPadding="false"
+        class="policyTabs">
+        <items>
+          <!-- ============================================================ CHAT -->
+          <IconTabFilter key="chat" icon="sap-icon://discussion-2" text="{i18n>tabChat}">
+            <FlexBox direction="Column" height="100%" renderType="Bare">
+              <OverflowToolbar style="Clear" class="policyChatToolbar">
+                <Title text="{i18n>chatTitle}" level="H2"/>
+                <ToolbarSpacer/>
+                <Label text="{i18n>history}:" visible="{= ${view>/sessions}.length > 0 }"/>
+                <Select id="sessionSelect"
+                  width="20rem"
+                  visible="{= ${view>/sessions}.length > 0 }"
+                  forceSelection="false"
+                  selectedKey="{chat>/sessionId}"
+                  items="{view>/sessions}"
+                  change=".onSessionChange"
+                  tooltip="{i18n>history}">
+                  <core:Item key="{view>ID}" text="{view>label}"/>
+                </Select>
+                <Button icon="sap-icon://add" text="{i18n>newChat}" press=".onNewChat"/>
+              </OverflowToolbar>
+
+              <ScrollContainer id="chatScroll" vertical="true" horizontal="false" height="100%">
+                <layoutData>
+                  <FlexItemData growFactor="1" minHeight="0"/>
+                </layoutData>
+
+                <!-- empty state with suggestions -->
+                <IllustratedMessage
+                  visible="{= ${chat>/messages}.length === 0 }"
+                  illustrationType="sapIllus-BeforeSearch"
+                  title="{i18n>emptyChatTitle}"
+                  description="{i18n>emptyChatText}"
+                  enableVerticalResponsiveness="true"
+                  additionalContent="{view>/suggestions}">
+                  <additionalContent>
+                    <Button text="{view>}" type="Ghost" press=".onSuggestion" class="sapUiTinyMargin"/>
+                  </additionalContent>
+                </IllustratedMessage>
+
+                <!-- messages -->
+                <VBox id="messages" items="{chat>/messages}" class="policyMessages" renderType="Bare">
+                  <HBox justifyContent="{= ${chat>role} === 'user' ? 'End' : 'Start' }" class="policyMessageRow" renderType="Bare">
+                    <VBox class="policyBubble">
+                      <customData>
+                        <core:CustomData key="role" value="{chat>role}" writeToDom="true"/>
+                      </customData>
+                      <HBox alignItems="Center" class="policyBubbleHeader">
+                        <core:Icon src="{= ${chat>role} === 'user' ? 'sap-icon://employee' : 'sap-icon://da' }" class="sapUiTinyMarginEnd"/>
+                        <Label text="{= ${chat>role} === 'user' ? ${i18n>you} : ${i18n>agent} }" design="Bold"/>
+                        <ObjectStatus
+                          visible="{= ${chat>role} === 'agent' &amp;&amp; !!${chat>confidence} &amp;&amp; ${chat>confidence} !== 'none' }"
+                          text="{path: 'chat>confidence', formatter: '.formatter.confidenceText'}"
+                          state="{path: 'chat>confidence', formatter: '.formatter.confidenceState'}"
+                          class="sapUiSmallMarginBegin"/>
+                      </HBox>
+                      <FormattedText htmlText="{path: 'chat>text', formatter: '.formatter.answerHtml'}" class="policyAnswer"/>
+
+                      <Panel
+                        expandable="true"
+                        expanded="false"
+                        visible="{parts: ['chat>role', 'chat>sources'], formatter: '.formatter.hasItems'}"
+                        headerText="{path: 'chat>sources', formatter: '.formatter.sourcesHeader'}"
+                        class="policyPanel">
+                        <VBox items="{path: 'chat>sources', templateShareable: false}" renderType="Bare">
+                          <VBox class="policySource" renderType="Bare">
+                            <HBox alignItems="Center" wrap="Wrap">
+                              <ObjectStatus text="[{chat>rank}]" state="Information" class="sapUiTinyMarginEnd"/>
+                              <Link text="{chat>title}" href="{path: 'chat>documentId', formatter: '.formatter.contentUrl'}" target="_blank"/>
+                              <Text text="{parts: ['chat>pageFrom', 'chat>pageTo', 'chat>heading'], formatter: '.formatter.location'}" class="sapUiTinyMarginBegin policyMuted"/>
+                            </HBox>
+                            <Text text="{parts: ['chat>score', 'chat>vectorScore', 'chat>keywordScore'], formatter: '.formatter.relevance'}" class="policyMuted"/>
+                            <ExpandableText text="{chat>text}" maxCharacters="260" overflowMode="InPlace" class="policyQuote"/>
+                          </VBox>
+                        </VBox>
+                      </Panel>
+
+                      <Panel
+                        expandable="true"
+                        expanded="false"
+                        visible="{parts: ['chat>role', 'chat>steps'], formatter: '.formatter.hasItems'}"
+                        headerText="{path: 'chat>steps', formatter: '.formatter.stepsHeader'}"
+                        class="policyPanel">
+                        <VBox items="{path: 'chat>steps', templateShareable: false}" renderType="Bare">
+                          <Text text="{chat>step}. {chat>tool} ({chat>durationMs} ms) - {chat>output}" class="policyStep"/>
+                        </VBox>
+                      </Panel>
+                    </VBox>
+                  </HBox>
+                </VBox>
+
+                <!-- typing indicator -->
+                <HBox visible="{view>/busy}" alignItems="Center" class="policyThinking">
+                  <BusyIndicator size="1rem" class="sapUiTinyMarginEnd"/>
+                  <Text text="{i18n>thinking}"/>
+                </HBox>
+              </ScrollContainer>
+
+              <VBox class="policyInputBar" renderType="Bare">
+                <FeedInput id="questionInput"
+                  post=".onAsk"
+                  placeholder="{i18n>askPlaceholder}"
+                  showIcon="false"
+                  maxLength="2000"
+                  growing="true"
+                  growingMaxLines="4"
+                  enabled="{= !${view>/busy} }"/>
+              </VBox>
+            </FlexBox>
+          </IconTabFilter>
+
+          <!-- ============================================================ DOCUMENTS -->
+          <IconTabFilter key="docs" icon="sap-icon://documents" text="{i18n>tabDocuments}" count="{= ${docs>/items}.length }">
+            <ScrollContainer vertical="true" height="100%">
+              <MessageStrip
+                text="{i18n>readerInfo}"
+                type="Information"
+                showIcon="true"
+                visible="{= !${view>/user/isAdmin} }"
+                class="sapUiSmallMargin"/>
+              <Table id="docTable"
+                items="{path: 'docs>/items', sorter: {path: 'title'}}"
+                noDataText="{i18n>noDocs}"
+                sticky="HeaderToolbar,ColumnHeaders"
+                growing="true"
+                growingThreshold="50"
+                class="policyDocTable">
+                <headerToolbar>
+                  <OverflowToolbar>
+                    <Title text="{i18n>documentsTitle}" level="H2"/>
+                    <ToolbarSpacer/>
+                    <SearchField width="16rem" placeholder="{i18n>searchDocs}" liveChange=".onDocSearch"/>
+                    <Button icon="sap-icon://refresh" tooltip="{i18n>refresh}" press=".onRefreshDocs"/>
+                    <Button icon="sap-icon://upload" text="{i18n>upload}" type="Emphasized" press=".onOpenUpload" visible="{= !!${view>/user/isAdmin} }"/>
+                  </OverflowToolbar>
+                </headerToolbar>
+                <columns>
+                  <Column width="28%"><Text text="{i18n>colDocument}"/></Column>
+                  <Column minScreenWidth="Tablet" demandPopin="true"><Text text="{i18n>colFile}"/></Column>
+                  <Column width="24%"><Text text="{i18n>colStatus}"/></Column>
+                  <Column minScreenWidth="Tablet" demandPopin="true" hAlign="End" width="5rem"><Text text="{i18n>colPages}"/></Column>
+                  <Column minScreenWidth="Tablet" demandPopin="true" hAlign="End" width="5rem"><Text text="{i18n>colChunks}"/></Column>
+                  <Column minScreenWidth="Desktop" demandPopin="true"><Text text="{i18n>colUploaded}"/></Column>
+                  <Column hAlign="End" width="8.5rem"><Text text=""/></Column>
+                </columns>
+                <items>
+                  <ColumnListItem vAlign="Middle">
+                    <cells>
+                      <ObjectIdentifier title="{docs>title}" text="{docs>category}"/>
+                      <VBox>
+                        <Link text="{docs>fileName}" href="{path: 'docs>ID', formatter: '.formatter.contentUrl'}" target="_blank" wrapping="true"/>
+                        <Text text="{path: 'docs>fileSize', formatter: '.formatter.bytes'}" class="policyMuted"/>
+                      </VBox>
+                      <VBox>
+                        <ObjectStatus
+                          text="{docs>status}"
+                          state="{path: 'docs>statusCriticality', formatter: '.formatter.statusState'}"
+                          icon="{path: 'docs>status', formatter: '.formatter.statusIcon'}"/>
+                        <Text text="{docs>statusMessage}" maxLines="3" class="policyMuted"/>
+                      </VBox>
+                      <Text text="{docs>pageCount}"/>
+                      <Text text="{docs>chunkCount}"/>
+                      <VBox>
+                        <Text text="{path: 'docs>createdAt', formatter: '.formatter.dateTime'}"/>
+                        <Text text="{docs>createdBy}" class="policyMuted"/>
+                      </VBox>
+                      <HBox justifyContent="End">
+                        <Button icon="sap-icon://list" type="Transparent" tooltip="{i18n>viewChunks}" press=".onViewChunks"
+                          enabled="{= ${docs>chunkCount} > 0 }"/>
+                        <Button icon="sap-icon://synchronize" type="Transparent" tooltip="{i18n>reprocess}" press=".onReprocess"
+                          visible="{= !!${view>/user/isAdmin} }" enabled="{= ${docs>status} !== 'Processing' }"/>
+                        <Button icon="sap-icon://delete" type="Transparent" tooltip="{i18n>delete}" press=".onDelete"
+                          visible="{= !!${view>/user/isAdmin} }" enabled="{= ${docs>status} !== 'Processing' }"/>
+                      </HBox>
+                    </cells>
+                  </ColumnListItem>
+                </items>
+              </Table>
+            </ScrollContainer>
+          </IconTabFilter>
+        </items>
+      </IconTabBar>
+    </Page>
+  </App>
+</mvc:View>

@@ -1,0 +1,44 @@
+<core:FragmentDefinition
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core"
+  xmlns:u="sap.ui.unified"
+  xmlns:f="sap.ui.layout.form">
+  <Dialog id="uploadDialog"
+    title="{i18n>uploadTitle}"
+    contentWidth="34rem"
+    draggable="true"
+    resizable="true"
+    busy="{upload>/busy}"
+    busyIndicatorDelay="0">
+    <f:SimpleForm editable="true" layout="ResponsiveGridLayout"
+      labelSpanL="3" labelSpanM="3" labelSpanS="12" columnsL="1" columnsM="1">
+      <Label text="{i18n>file}" required="true"/>
+      <u:FileUploader id="fileUploader"
+        width="100%"
+        buttonText="{i18n>browse}"
+        placeholder="{i18n>choosePlaceholder}"
+        fileType="pdf,docx,txt,md"
+        maximumFileSize="20"
+        sendXHR="false"
+        change=".onFileChange"
+        typeMissmatch=".onTypeMismatch"
+        fileSizeExceed=".onFileTooLarge"/>
+      <Label text="{i18n>title}" required="true"/>
+      <Input value="{upload>/title}" maxLength="255" valueLiveUpdate="true"/>
+      <Label text="{i18n>category}"/>
+      <ComboBox value="{upload>/category}" items="{upload>/categories}" width="100%">
+        <core:Item key="{upload>}" text="{upload>}"/>
+      </ComboBox>
+      <Label text="{i18n>description}"/>
+      <TextArea value="{upload>/description}" rows="3" maxLength="1000" width="100%"/>
+    </f:SimpleForm>
+    <MessageStrip text="{i18n>uploadHint}" type="Information" showIcon="true" class="sapUiSmallMarginBeginEnd sapUiSmallMarginBottom"/>
+    <beginButton>
+      <Button text="{i18n>upload}" type="Emphasized" press=".onUpload"
+        enabled="{= !!${upload>/file} &amp;&amp; !!${upload>/title} }"/>
+    </beginButton>
+    <endButton>
+      <Button text="{i18n>cancel}" press=".onCloseUpload"/>
+    </endButton>
+  </Dialog>
+</core:FragmentDefinition>

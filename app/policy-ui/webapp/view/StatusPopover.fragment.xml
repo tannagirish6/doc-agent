@@ -1,0 +1,21 @@
+<core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core">
+  <ResponsivePopover id="statusPopover" title="{i18n>statusTitle}" placement="Bottom" contentWidth="28rem">
+    <VBox class="sapUiSmallMargin">
+      <ObjectAttribute title="Database" text="{view>/status/database}"/>
+      <ObjectAttribute title="Vector engine" text="{view>/status/vectorEngine}"/>
+      <ObjectAttribute title="Vector index" text="{view>/status/vectorIndex}"/>
+      <ObjectAttribute title="pgvector version" text="{view>/status/pgvectorVersion}" visible="{= !!${view>/status/pgvectorVersion} }"/>
+      <ObjectAttribute title="Embeddings" text="{view>/status/embeddingDimensions} dimensions per chunk"/>
+      <ObjectStatus title="Embedding API"
+        text="{= ${view>/status/embeddingApiReachable} ? 'reachable (' + ${view>/status/embeddingApiLatencyMs} + ' ms)' : 'not reachable' }"
+        state="{= ${view>/status/embeddingApiReachable} ? 'Success' : 'Error' }"/>
+      <ObjectAttribute title="Documents" text="{view>/status/readyDocuments} ready, {view>/status/processingDocuments} processing, {view>/status/failedDocuments} failed"/>
+      <ObjectAttribute title="Indexed chunks" text="{view>/status/chunks}"/>
+      <MessageStrip text="{view>/status/hint}" type="{view>/status/hintType}" showIcon="true" class="sapUiSmallMarginTop"/>
+      <VBox visible="{= !!${view>/status/pgvectorSetupCommand} }" class="sapUiSmallMarginTop">
+        <Label text="Enable pgvector: run this in the BAS terminal (logged in with cf), then 'cf restart policy-agent-srv'" wrapping="true"/>
+        <TextArea value="{view>/status/pgvectorSetupCommand}" editable="false" rows="5" width="100%" growing="true"/>
+      </VBox>
+    </VBox>
+  </ResponsivePopover>
+</core:FragmentDefinition>

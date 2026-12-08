@@ -1,0 +1,303 @@
+===============================================================================================
+ POLICY AGENT - HOW TO RUN AND DEPLOY (SAP Business Application Studio + Cloud Foundry)
+ CAP (Node.js) + SAPUI5 + PostgreSQL (pgvector) + vector embeddings + MCP
+===============================================================================================
+
+Contents
+  PART A  Get the project into SAP Business Application Studio (BAS)
+  PART B  Run it in BAS (local test, SQLite - no BTP services needed)
+  PART C  Deploy to Cloud Foundry (PostgreSQL "postgres-uaa")
+  PART D  Use the agent from AI assistants (MCP)
+  PART E  Update, redeploy, remove
+  PART F  Troubleshooting
+
+Commands below are for the BAS terminal (bash): Terminal -> New Terminal.
+Replace everything in <angle brackets> with your own values.
+
+
+-----------------------------------------------------------------------------------------------
+ PART A - GET THE PROJECT INTO BAS
+-----------------------------------------------------------------------------------------------
+
+A1. On your PC: push the project to a Git repository (GitHub, GitLab, ...).
+    Use a PRIVATE repository. Run in the project folder ("A2A - policy"):
+
+      git init
+      git add .
+      git commit -m "Policy agent: CAP + SAPUI5 + PostgreSQL vectors + MCP"
+      git branch -M main
+      git remote add origin https://github.com/<your-user>/policy-agent.git
+      git push -u origin main
+
+    NOTE: the file ".env" (embedding API password) is NOT pushed - it is listed in .gitignore.
+          That is intended. You re-create it in BAS in step B1.
+
+A2. In the BTP cockpit open SAP Business Application Studio and create / start a Dev Space of type
+    "Full-Stack Cloud Application" (it contains Node.js, the CAP tools, the cf CLI and mbt).
+
+A3. In BAS: Terminal -> New Terminal, then clone the repository:
+
+      cd ~/projects
+      git clone https://github.com/<your-user>/policy-agent.git
+      cd policy-agent
+
+    Then File -> Open Folder... -> /home/user/projects/policy-agent
+
+A4. Check the tools (CAP 10 needs Node.js 22.12 or newer):
+
+      node -v          # must be v22.12 or higher (v24 is fine)
+      cds --version
+      cf --version
+      mbt --version
+
+    If node -v shows an older version, create a new "Full-Stack Cloud Application" dev space
+    (new dev spaces come with a current Node.js).
+
+A5. Install the dependencies:
+
+      npm install
+
+
+-----------------------------------------------------------------------------------------------
+ PART B - RUN IN BAS (LOCAL TEST)
+-----------------------------------------------------------------------------------------------
+ Locally the app uses an in-memory SQLite database (data is lost when the server restarts) and
+ computes the vector similarity in Node.js. The embedding API is called for real.
+ (The BTP PostgreSQL instance is not reachable from BAS - it is only reachable from apps on CF.)
+
+B1. Create the file with the embedding API credentials:
+
+      cp .env.example .env
+
+    Open .env in the editor and replace <your-embedding-api-password> with the real password
+    (the one you were given for user "embed").
+
+B2. Start the server:
+
+      cds watch
+
+    BAS shows "A service is listening to port 4004" -> click "Open in a New Tab".
+
+B3. Open the app: add this path to the URL of the new tab
+
+      /policy-ui/webapp/index.html
+
+    (or click "/policy-ui/webapp/index.html" under "Web Applications" on the CAP start page).
+    Log in with one of the test users:
+      admin  / admin    -> PolicyAdmin  (upload, delete, ask)
+      reader / reader   -> PolicyReader (ask, read)
+    Do NOT log in with "embed" - that is only the technical user of the embedding API
+    (used by the server, stored in .env). The browser remembers the login: to switch users,
+    close the browser or use a private window.
+
+B4. Tab "Documents" -> "Upload": upload a PDF, DOCX, TXT or MD file.
+    Sample files are in test/sample-policies/ (on your PC in the same folder; in BAS right-click
+    a file -> Download, then upload it in the app).
+    The status goes "Processing" -> "Ready" after a few seconds.
+    The list icon shows the chunks the text was split into.
+
+B5. Tab "Ask the Agent": ask questions, e.g.
+      How many days of annual leave do employees get?
+      What is the hotel limit for international trips?
+      And for domestic trips?               (follow-up question)
+      Summarize the remote work policy
+      List documents
+    Open "Sources" to see the quoted passages (relevance = vector + keyword score) and
+    "Agent steps" to see what the agent did.
+
+B6. Optional - test the APIs without UI: open test/requests.http (REST Client) and click
+    "Send Request" above each request.
+
+B7. Optional - the MCP endpoint (local): http://localhost:4004/mcp
+    (Basic auth admin/admin = header  Authorization: Basic YWRtaW46YWRtaW4= )
+    Test it with the MCP Inspector:   npx @modelcontextprotocol/inspector
+      Transport: Streamable HTTP, URL: http://localhost:4004/mcp, plus the Authorization header.
+
+    Stop the server with Ctrl+C.
+
+
+-----------------------------------------------------------------------------------------------
+ PART C - DEPLOY TO CLOUD FOUNDRY
+-----------------------------------------------------------------------------------------------
+
+C1. Log in to Cloud Foundry. The API endpoint is in the BTP cockpit:
+    Subaccount -> Overview -> Cloud Foundry Environment -> API Endpoint
+    (trial example: https://api.cf.us10-001.hana.ondemand.com)
+
+      cf login -a <API-endpoint>          # e-mail + password of your SAP account
+      # or, if you use single sign-on:  cf login -a <API-endpoint> --sso
+
+    Select your org and the space in which "postgres-uaa" exists. Check:
+
+      cf target
+      cf services                          # must list postgres-uaa (service postgresql-db)
+      cf service postgres-uaa              # status must be "create succeeded"
+
+    NOTE: if your PostgreSQL instance has a different name, replace "postgres-uaa" in mta.yaml
+          (2 places: in "requires" of two modules and under "resources").
+
+C2. Create the user-provided service with the embedding API credentials (only once).
+    Use the same password as in .env:
+
+      cf cups policy-embedding-api -p '{"url":"https://vercel-embeddings-dun.vercel.app/api/embed","username":"embed","password":"<embedding-api-password>"}'
+
+    Check:  cf service policy-embedding-api
+
+C3. RECOMMENDED: enable the pgvector extension on postgres-uaa (vector search inside PostgreSQL).
+    The app also works WITHOUT it (it then computes the similarity in Node.js) - so if this step
+    does not work for you, simply continue with C4 and try again later.
+
+    Option 1 - right now with the cf CLI:
+
+      cf create-service-key postgres-uaa pg-admin-key
+      cf service-key postgres-uaa pg-admin-key        # note the value of "dbname"
+      GUID=$(cf service postgres-uaa --guid)
+      REGION=us10        # the region part of your API endpoint: api.cf.<REGION>...  (us10-001 -> us10)
+      DBNAME=<dbname from the service key>
+
+      curl -X PUT "https://api-backing-services.$REGION.data.services.cloud.sap/v1/postgresql-db/instances/$GUID/extensions/vector" \
+           -H "Authorization: $(cf oauth-token)" \
+           -H "Content-Type: application/json" \
+           -d "{\"database\":\"$DBNAME\"}"
+
+    Option 2 - after the deployment (C6): open the app as admin, click the status button in the
+    header ("in-app vectors"). The popup shows the exact command for your instance - copy it
+    into the BAS terminal.
+
+    This is the Extension API of "PostgreSQL on SAP BTP, hyperscaler option" (see SAP Help,
+    "Extension APIs"). If the region host is not found, check that page for your region.
+    After enabling it on an already deployed app:   cf restart policy-agent-srv
+    -> on start-up the app converts the embedding table to vector(384) and creates an HNSW index.
+
+C4. Build the deployment archive (takes a few minutes):
+
+      mbt build
+
+    Result: mta_archives/policy-agent_1.0.0.mtar
+
+C5. Deploy (takes 5-10 minutes):
+
+      cf deploy mta_archives/policy-agent_1.0.0.mtar
+
+    This creates / deploys:
+      policy-agent-auth                 XSUAA service (roles PolicyAdmin, PolicyReader)
+      policy-agent-postgres-deployer    task that creates the tables in postgres-uaa
+      policy-agent-srv                  the CAP service (OData + agent + MCP + SAPUI5 app)
+      policy-agent                      approuter (login), the URL you open in the browser
+
+C6. Give yourself the roles. BTP cockpit -> your Subaccount -> Security -> Users -> your user ->
+    "Assign Role Collection" -> select
+      PolicyAgent_Admin    (upload / delete documents + ask)   and/or
+      PolicyAgent_Reader   (ask + read)
+    Then close all browser windows of the app (or use a private window) so you log in again.
+
+C7. Open the app:
+
+      cf app policy-agent                 # shows "routes:"
+
+    Open https://<route of policy-agent> in the browser and log in with your SAP account.
+    Upload documents (Documents tab) and ask questions (Ask the Agent tab).
+
+C8. Check the vector engine: the button in the header shows
+      "pgvector"        -> similarity search runs in PostgreSQL (pgvector + HNSW index)
+      "in-app vectors"  -> pgvector not enabled yet, see C3 (everything works anyway)
+
+
+-----------------------------------------------------------------------------------------------
+ PART D - USE THE AGENT FROM AI ASSISTANTS (MCP)
+-----------------------------------------------------------------------------------------------
+ The CAP service publishes an MCP server (Model Context Protocol) at /mcp, generated from the
+ @mcp annotations in srv/agent-service.cds (plugin @gavdi/cap-mcp). Tools:
+   ask_policy_agent, search_policies, list_policies, summarize_policy
+ plus the resource "policy-catalog" and the prompt "ask-about-policy".
+
+D1. Endpoint on Cloud Foundry:
+
+      cf app policy-agent-srv             # route of the CAP service
+      -> https://<route of policy-agent-srv>/mcp
+
+D2. Get an access token (client credentials; it has the PolicyReader role):
+
+      cf create-service-key policy-agent-auth mcp-key
+      cf service-key policy-agent-auth mcp-key       # note clientid, clientsecret, url
+
+      curl -s -X POST "<url>/oauth/token" -u "<clientid>:<clientsecret>" -d "grant_type=client_credentials"
+
+    Copy "access_token" from the answer (valid ~12 hours).
+
+D3. Register it in your MCP client, e.g. Claude Code:
+
+      claude mcp add --transport http policy-agent https://<route of policy-agent-srv>/mcp \
+             --header "Authorization: Bearer <access_token>"
+
+    Locally (server from PART B running):
+
+      claude mcp add --transport http policy-agent-local http://localhost:4004/mcp \
+             --header "Authorization: Basic YWRtaW46YWRtaW4="
+
+D4. Optional - CAP development MCP server (lets AI assistants search your CDS model and the
+    CAP documentation while you develop):
+
+      claude mcp add cds-mcp -- npx -y @cap-js/mcp-server
+
+
+-----------------------------------------------------------------------------------------------
+ PART E - UPDATE, REDEPLOY, REMOVE
+-----------------------------------------------------------------------------------------------
+
+E1. After code changes:
+
+      git pull                     # if you changed the code somewhere else
+      mbt build
+      cf deploy mta_archives/policy-agent_1.0.0.mtar
+
+E2. Restart / start the service:
+
+      cf restart policy-agent-srv
+      cf start policy-agent-srv  ;  cf start policy-agent
+
+E3. Remove the application (postgres-uaa and policy-embedding-api are existing services and stay):
+
+      cf undeploy policy-agent
+
+
+-----------------------------------------------------------------------------------------------
+ PART F - TROUBLESHOOTING
+-----------------------------------------------------------------------------------------------
+
+ Logs:
+      cf logs policy-agent-srv --recent
+      cf logs policy-agent-postgres-deployer --recent      # table deployment
+      cf logs policy-agent --recent                        # approuter / login
+
+ "Forbidden" / 403 in the app
+      -> role collection not assigned (C6), or you did not log in again after assigning it.
+
+ Upload button missing
+      -> you only have PolicyAgent_Reader. Assign PolicyAgent_Admin.
+
+ Document status "Failed"
+      -> the status text explains why. "No extractable text": the PDF is a scanned image -
+         use a text-based PDF / DOCX / TXT / MD. Then use the re-process button.
+
+ "Embedding API is not configured" / "not reachable" (status popup or chat)
+      -> locally: check .env (B1). On CF: check the user-provided service (C2):
+           cf env policy-agent-srv          (look for "policy-embedding-api" in VCAP_SERVICES)
+         after changing it:  cf restage policy-agent-srv
+
+ Deployment fails with "service postgres-uaa / policy-embedding-api not found"
+      -> the service must exist in the SAME org/space you are logged in to (cf target),
+         and policy-embedding-api must be created before the deployment (C2).
+
+ Status shows "in-app vectors" on Cloud Foundry
+      -> pgvector is not enabled on postgres-uaa: see C3, then cf restart policy-agent-srv.
+
+ Answer quality
+      -> the agent quotes sentences from the documents (no generative AI). Ask specific questions
+         in the language of the documents; "Sources" shows which passages were found.
+
+ Local: port 4004 already in use
+      -> stop the other process or run:  cds watch --port 4005
+
+ Local: uploaded documents are gone
+      -> expected: the local SQLite database is in memory and is reset when cds watch restarts.

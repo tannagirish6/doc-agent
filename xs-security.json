@@ -1,0 +1,41 @@
+{
+  "scopes": [
+    {
+      "name": "$XSAPPNAME.PolicyReader",
+      "description": "Ask questions and read policy documents"
+    },
+    {
+      "name": "$XSAPPNAME.PolicyAdmin",
+      "description": "Upload, re-process and delete policy documents"
+    }
+  ],
+  "attributes": [],
+  "role-templates": [
+    {
+      "name": "PolicyReader",
+      "description": "Ask the policy agent and read policy documents",
+      "scope-references": ["$XSAPPNAME.PolicyReader"],
+      "attribute-references": []
+    },
+    {
+      "name": "PolicyAdmin",
+      "description": "Manage policy documents",
+      "scope-references": ["$XSAPPNAME.PolicyAdmin"],
+      "attribute-references": []
+    }
+  ],
+  "role-collections": [
+    {
+      "name": "PolicyAgent_Admin",
+      "description": "Policy Agent - administrator (upload / delete documents and ask questions)",
+      "role-template-references": ["$XSAPPNAME.PolicyAdmin", "$XSAPPNAME.PolicyReader"]
+    },
+    {
+      "name": "PolicyAgent_Reader",
+      "description": "Policy Agent - reader (ask questions, read documents)",
+      "role-template-references": ["$XSAPPNAME.PolicyReader"]
+    }
+  ],
+  "authorities": ["$XSAPPNAME.PolicyReader"],
+  "authorities-inheritance": false
+}

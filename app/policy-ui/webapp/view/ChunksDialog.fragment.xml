@@ -1,0 +1,24 @@
+<core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core">
+  <Dialog id="chunksDialog"
+    title="{chunks>/title}"
+    contentWidth="50rem"
+    contentHeight="70%"
+    draggable="true"
+    resizable="true">
+    <List items="{chunks>/items}" noDataText="{i18n>noChunks}" growing="true" growingThreshold="30">
+      <CustomListItem>
+        <VBox class="sapUiSmallMargin">
+          <HBox alignItems="Center" wrap="Wrap">
+            <ObjectStatus text="Chunk {chunks>chunkIndex}" state="Information" inverted="true" class="sapUiTinyMarginEnd"/>
+            <Text text="{parts: ['chunks>pageFrom', 'chunks>pageTo', 'chunks>heading'], formatter: '.formatter.location'}" class="policyMuted sapUiTinyMarginEnd"/>
+            <Text text="{chunks>charCount} characters" class="policyMuted"/>
+          </HBox>
+          <Text text="{chunks>text}" class="policyChunkText"/>
+        </VBox>
+      </CustomListItem>
+    </List>
+    <endButton>
+      <Button text="{i18n>close}" press=".onCloseChunks"/>
+    </endButton>
+  </Dialog>
+</core:FragmentDefinition>

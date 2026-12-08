@@ -1,0 +1,112 @@
+_schema-version: 3.3.0
+ID: policy-agent
+version: 1.0.0
+description: "Policy document agent - CAP (Node.js) + SAPUI5 + PostgreSQL/pgvector embeddings + MCP"
+parameters:
+  enable-parallel-deployments: true
+
+build-parameters:
+  before-all:
+    - builder: custom
+      commands:
+        - npm ci
+        - npx cds build --production
+        - node scripts/prepare-cf-build.cjs # copies the UI into gen/srv, sets Node.js engines
+
+modules:
+  # ---------------------------------------------------------------------------
+  # CAP service: OData services, policy agent, MCP endpoint (/mcp), SAPUI5 app
+  # ---------------------------------------------------------------------------
+  - name: policy-agent-srv
+    type: nodejs
+    path: gen/srv
+    deployed-after:
+      - policy-agent-postgres-deployer
+    parameters:
+      instances: 1
+      memory: 512M
+      disk-quota: 1024M
+      buildpack: nodejs_buildpack
+      health-check-type: http
+      health-check-http-endpoint: /health
+    build-parameters:
+      builder: npm-ci
+    provides:
+      - name: srv-api # required by consumers of CAP services (e.g. approuter)
+        properties:
+          srv-url: ${default-url}
+    requires:
+      - name: policy-agent-auth
+      - name: postgres-uaa
+      - name: policy-embedding-api
+
+  # ---------------------------------------------------------------------------
+  # Deploys the CDS data model (tables + views) into PostgreSQL (runs as CF task)
+  # ---------------------------------------------------------------------------
+  - name: policy-agent-postgres-deployer
+    type: nodejs
+    path: gen/pg
+    parameters:
+      buildpack: nodejs_buildpack
+      memory: 256M
+      no-route: true
+      no-start: true
+      tasks:
+        - name: deploy-to-postgresql
+          command: npm start
+    requires:
+      - name: postgres-uaa
+
+  # ---------------------------------------------------------------------------
+  # Approuter: login via XSUAA, forwards all requests (UI + OData) to the CAP service
+  # ---------------------------------------------------------------------------
+  - name: policy-agent
+    type: approuter.nodejs
+    path: .deploy/app-router
+    parameters:
+      keep-existing-routes: true
+      disk-quota: 256M
+      memory: 256M
+    requires:
+      - name: srv-api
+        group: destinations
+        properties:
+          name: srv-api # must be used in xs-app.json as well
+          url: ~{srv-url}
+          forwardAuthToken: true
+          timeout: 120000
+      - name: policy-agent-auth
+    provides:
+      - name: app-api
+        properties:
+          app-protocol: ${protocol}
+          app-uri: ${default-uri}
+
+resources:
+  # XSUAA - authentication + roles PolicyAdmin / PolicyReader (see xs-security.json)
+  - name: policy-agent-auth
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: xsuaa
+      service-plan: application
+      path: ./xs-security.json
+      config:
+        xsappname: policy-agent-${org}-${space}
+        tenant-mode: dedicated
+        oauth2-configuration:
+          credential-types:
+            - "binding-secret"
+            - "x509"
+          redirect-uris:
+            - https://*~{app-api/app-uri}/**
+    requires:
+      - name: app-api
+
+  # EXISTING PostgreSQL instance from the BTP cockpit (must be in the same CF space)
+  - name: postgres-uaa
+    type: org.cloudfoundry.existing-service
+
+  # EXISTING user-provided service with the embedding API URL + basic-auth credentials
+  # create it once with:  cf cups policy-embedding-api -p '{"url":"...","username":"...","password":"..."}'
+  - name: policy-embedding-api
+    type: org.cloudfoundry.existing-service

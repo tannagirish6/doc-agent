@@ -1,0 +1,57 @@
+### Policy Agent - REST client requests (VS Code / SAP BAS "REST Client" extension)
+### Local mocked users: admin/admin (PolicyAdmin) and reader/reader (PolicyReader)
+
+@server = http://localhost:4004
+@auth = Basic admin:admin
+
+### Who am I?
+GET {{server}}/odata/v4/agent/me()
+Authorization: {{auth}}
+
+### System status (vector engine, embedding API, counts)
+GET {{server}}/odata/v4/agent/status()
+Authorization: {{auth}}
+
+### 1) Upload step 1: create the document (metadata)
+# @name createDoc
+POST {{server}}/odata/v4/policy/Documents
+Authorization: {{auth}}
+Content-Type: application/json
+
+{
+  "title": "Employee Leave Policy",
+  "category": "HR",
+  "fileName": "Leave-Policy.md",
+  "mimeType": "text/markdown",
+  "fileSize": 2783
+}
+
+### 2) Upload step 2: the file content -> starts text extraction + embedding
+PUT {{server}}/odata/v4/policy/Documents({{createDoc.response.body.ID}})/content
+Authorization: {{auth}}
+Content-Type: text/markdown
+
+< ./sample-policies/Leave-Policy.md
+
+### Documents and their status (Processing -> Ready)
+GET {{server}}/odata/v4/policy/Documents?$select=title,status,statusMessage,chunkCount
+Authorization: {{auth}}
+
+### Ask the agent
+POST {{server}}/odata/v4/agent/ask
+Authorization: {{auth}}
+Content-Type: application/json
+
+{ "question": "How many days of annual leave do employees get?" }
+
+### Hybrid search (vector + keyword) - raw passages
+GET {{server}}/odata/v4/agent/searchPolicies(query='medical certificate',topK=3)
+Authorization: {{auth}}
+
+### List policies
+GET {{server}}/odata/v4/agent/listPolicies()
+Authorization: {{auth}}
+
+### MCP endpoint health
+GET {{server}}/mcp/health
+Authorization: {{auth}}
